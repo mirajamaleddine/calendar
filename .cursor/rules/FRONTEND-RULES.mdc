@@ -1,0 +1,51 @@
+---
+alwaysApply: true
+---
+
+# UI + FE RULES (MUST FOLLOW)
+
+## Stack
+- React + TypeScript
+- TailwindCSS (latest stable)
+- shadcn/ui components ONLY for primitives and form elements
+- lucide-react for icons
+- Radix is allowed only indirectly through shadcn/ui (do not import Radix directly unless required by shadcn)
+- Use class-variance-authority (cva) patterns as shadcn expects
+
+## Non-negotiable UI constraints
+- DO NOT use raw HTML form controls: no <input>, <select>, <textarea>, <button> directly.
+  - Always use shadcn: <Input/>, <Textarea/>, <Button/>, <Select/>, <Checkbox/>, <Switch/>, <RadioGroup/>, etc.
+- DO NOT implement custom modals/dropdowns/toasts.
+  - Use shadcn: Dialog, DropdownMenu, Popover, Toast/Sonner, Tooltip, Command, Calendar, etc.
+- Use shadcn Table/Card/Badge/Skeleton/Separator for layout elements.
+
+## Design direction (Option B: Modern Dark AI Tool)
+- Dark-first UI with premium contrast.
+- Use subtle glow accents, but keep it classy (no heavy gradients everywhere).
+- Use consistent spacing and typography hierarchy.
+- Empty states must be designed (not just “No events”).
+
+## Motion + Smoothness
+- Add subtle transitions to interactive elements:
+  - hover/focus/active states for buttons, cards, list rows
+  - dialogs animate in/out smoothly
+- Use Tailwind transitions (transition-colors/opacity/transform) for micro-interactions.
+- Prefer framer-motion ONLY if needed for 1-2 key interactions; otherwise keep it simple.
+- No janky animation loops. Motion must support clarity.
+
+## Component patterns
+- Create reusable components:
+  - EventCard, EventStatusBadge, AIComposer, EventDialogForm, FiltersBar, SidebarMiniCalendar
+- Use React Hook Form + zod for all forms and validation.
+- Use controlled dialog form with default values for edit/create.
+- Use proper loading states (Skeleton) + disabled states + optimistic UI when safe.
+
+## Code quality
+- No any types. No eslint disables unless justified.
+- Use named exports for shared components, default export only for pages if needed.
+- Keep components small and composable (max ~200 lines; split if bigger).
+- No duplicated UI logic: create helpers and hooks.
+
+## Accessibility
+- Ensure keyboard navigation works (Dialog, DropdownMenu, Command, etc.)
+- Add aria-labels where needed.

@@ -1,0 +1,14 @@
+---
+alwaysApply: true
+---
+
+# DELIVERY RULES (MUST FOLLOW)
+
+- Provide README with:
+  - quickstart (dev)
+  - env vars list
+  - deployment notes (Vercel + Render + DB provider)
+  - AI feature demo steps
+- Provide seed script or sample events in dev mode.
+- Provide .env.example (no real secrets).
+- Keep commits clean and descriptive.

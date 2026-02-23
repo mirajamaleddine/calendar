@@ -1,0 +1,52 @@
+---
+alwaysApply: true
+---
+
+# BACKEND + API RULES (MUST FOLLOW)
+
+## Stack assumption
+- Node.js + TypeScript
+- API on Render
+- Postgres on Neon (or equivalent external provider)
+- Use Prisma OR Drizzle (pick one and stay consistent)
+- Environment variables for secrets (no secrets in code)
+
+## Auth
+- Clerk is the source of truth for identity.
+- Every request that reads/writes events must be scoped to the authenticated user.
+- Never accept userId from the client as authoritative.
+- Verify Clerk token server-side; derive userId from token/session.
+
+## Data & security
+- Enforce multi-tenancy:
+  - Events table must include user_id
+  - All queries must filter by user_id
+- Validate inputs with zod schemas at the API boundary.
+- Return structured error responses (status + message + field errors).
+- Rate-limit the AI endpoint (basic per-user limiter).
+
+## API design
+- REST is fine:
+  - GET /events?from=&to=&q=&status=
+  - POST /events
+  - PATCH /events/:id
+  - DELETE /events/:id
+  - POST /ai/parse-event
+- Use consistent response shape:
+  { data, error, meta }
+- Add pagination only if needed (optional).
+
+## Reliability
+- Centralize error handling middleware.
+- Log meaningful errors (no noisy logs).
+- Handle timezone carefully: store timestamps as UTC in DB.
+
+## AI parsing endpoint
+- Accept a single text input + optional timezone hint.
+- Use OpenAI to return STRICT JSON matching a schema.
+- Server must validate the LLM output with zod and repair if possible.
+- Apply business rules:
+  - If duration_minutes exists => end = start + duration
+  - If end missing => default end = start + 60 min
+  - If all_day => ignore duration/end; set end = start end-of-day (or next day)
+- Never directly trust model output without validation.

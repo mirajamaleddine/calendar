@@ -1,0 +1,21 @@
+{
+  "name": "calendar-monorepo",
+  "private": true,
+  "version": "0.0.1",
+  "packageManager": "yarn@1.22.22",
+  "workspaces": [
+    "apps/web",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "yarn workspace web dev",
+    "dev:api": "cd apps/api && . .venv/bin/activate && uvicorn app.main:app --reload --port 8000",
+    "dev": "concurrently --names \"web,api\" --prefix-colors \"cyan,magenta\" \"yarn dev:web\" \"yarn dev:api\"",
+    "build": "yarn workspace web build",
+    "lint": "yarn workspace web lint && yarn workspace @calendar/shared lint",
+    "typecheck": "yarn workspace web typecheck && yarn workspace @calendar/shared typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
