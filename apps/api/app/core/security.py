@@ -1,17 +1,16 @@
 """
-Clerk JWT verification scaffold.
+Auth dependency with two modes:
 
-Full implementation requires fetching the JWKS from Clerk and verifying
-the token signature. The placeholder below extracts the user_id from a
-valid (already-verified) token payload. Wire up real verification before
-shipping to production.
+  PRODUCTION  — Clerk JWT is validated against the JWKS endpoint.
+  DEV BYPASS  — Set DEV_BYPASS_AUTH=true and pass `x-dev-user-id: <any-id>`
+                header to skip JWT entirely.  Never enable in production.
 """
 
 import logging
-from typing import Annotated
+from typing import Annotated, Optional
 
 import httpx
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
@@ -19,9 +18,11 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-bearer_scheme = HTTPBearer(auto_error=True)
+# auto_error=False so we can handle missing-token ourselves and give a
+# consistent error shape regardless of which mode is active.
+_bearer_scheme = HTTPBearer(auto_error=False)
 
-_jwks_cache: dict | None = None
+_jwks_cache: Optional[dict] = None
 
 
 async def _get_jwks() -> dict:
@@ -30,37 +31,58 @@ async def _get_jwks() -> dict:
         return _jwks_cache
     settings = get_settings()
     async with httpx.AsyncClient() as client:
-        response = await client.get(settings.clerk_jwks_url, timeout=10)
-        response.raise_for_status()
-        _jwks_cache = response.json()
+        resp = await client.get(settings.clerk_jwks_url, timeout=10)
+        resp.raise_for_status()
+        _jwks_cache = resp.json()
     return _jwks_cache  # type: ignore[return-value]
 
 
-async def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer_scheme)],
-) -> str:
-    """
-    Verify the Clerk JWT and return the authenticated user_id (sub claim).
-
-    Raises HTTP 401 if the token is missing, expired, or invalid.
-    """
-    token = credentials.credentials
-    credentials_exception = HTTPException(
+def _auth_error(message: str = "Could not validate credentials") -> HTTPException:
+    return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
+        detail={"message": message, "code": "UNAUTHORIZED"},
         headers={"WWW-Authenticate": "Bearer"},
     )
 
+
+async def get_current_user(
+    request: Request,
+    credentials: Annotated[
+        Optional[HTTPAuthorizationCredentials], Depends(_bearer_scheme)
+    ] = None,
+    x_dev_user_id: Annotated[Optional[str], Header(alias="x-dev-user-id")] = None,
+) -> str:
+    """
+    Returns the authenticated user_id as a plain string.
+
+    - DEV mode  (DEV_BYPASS_AUTH=true): reads ``x-dev-user-id`` header.
+    - PROD mode: verifies Clerk RS256 JWT and extracts the ``sub`` claim.
+    """
+    settings = get_settings()
+
+    # ── DEV bypass ────────────────────────────────────────────────────────────
+    if settings.dev_bypass_auth:
+        if not x_dev_user_id:
+            raise _auth_error(
+                "DEV_BYPASS_AUTH is enabled — pass x-dev-user-id header."
+            )
+        logger.debug("DEV auth bypass: user_id=%s", x_dev_user_id)
+        return x_dev_user_id
+
+    # ── Clerk JWT validation ──────────────────────────────────────────────────
+    if credentials is None:
+        raise _auth_error("Authorization header is required.")
+
+    token = credentials.credentials
     try:
         jwks = await _get_jwks()
-        # Decode header to extract kid, then find matching key
-        unverified_header = jwt.get_unverified_header(token)
+        header = jwt.get_unverified_header(token)
         signing_key = next(
-            (k for k in jwks.get("keys", []) if k["kid"] == unverified_header.get("kid")),
+            (k for k in jwks.get("keys", []) if k["kid"] == header.get("kid")),
             None,
         )
         if signing_key is None:
-            raise credentials_exception
+            raise _auth_error("No matching signing key found.")
 
         payload = jwt.decode(
             token,
@@ -68,14 +90,15 @@ async def get_current_user(
             algorithms=["RS256"],
             options={"verify_aud": False},
         )
-        user_id: str | None = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
+        user_id: Optional[str] = payload.get("sub")
+        if not user_id:
+            raise _auth_error()
         return user_id
+
     except JWTError as exc:
         logger.warning("JWT validation failed: %s", exc)
-        raise credentials_exception from exc
+        raise _auth_error() from exc
 
 
-# Convenience type alias for route dependencies
+# Convenience annotation — use as a route parameter type.
 CurrentUser = Annotated[str, Depends(get_current_user)]

@@ -1,15 +1,19 @@
 from app.schemas.common import ErrorDetail, ErrorResponse, SuccessResponse
 from app.schemas.event import (
-    CreateEventRequest,
+    EventCreate,
     EventResponse,
-    UpdateEventRequest,
+    EventUpdate,
+    ParsedEventResponse,
+    ParseEventRequest,
 )
 
 __all__ = [
     "ErrorDetail",
     "ErrorResponse",
     "SuccessResponse",
-    "CreateEventRequest",
+    "EventCreate",
     "EventResponse",
-    "UpdateEventRequest",
+    "EventUpdate",
+    "ParseEventRequest",
+    "ParsedEventResponse",
 ]

@@ -8,11 +8,15 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import get_settings
+from app.utils.db_url import asyncpg_url
 
 settings = get_settings()
 
+_clean_url, _connect_args = asyncpg_url(settings.database_url)
+
 engine = create_async_engine(
-    settings.database_url,
+    _clean_url,
+    connect_args=_connect_args,
     echo=settings.log_level == "debug",
     pool_pre_ping=True,
     pool_size=10,

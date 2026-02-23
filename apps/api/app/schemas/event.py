@@ -1,72 +1,136 @@
+"""
+Pydantic v2 schemas for the Event domain.
+
+Naming convention:
+  EventCreate   — request body for POST /events
+  EventUpdate   — request body for PATCH /events/:id  (all fields optional)
+  EventResponse — response shape returned to clients
+"""
+
 import uuid
-from datetime import datetime
-from typing import Literal
+from datetime import datetime, timezone
+from typing import Annotated, List, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.models.event import EventStatus
 
 
-EventStatusLiteral = Literal["confirmed", "tentative", "cancelled"]
+# ---------------------------------------------------------------------------
+# Shared helpers
+# ---------------------------------------------------------------------------
+
+def _ensure_utc(dt: datetime) -> datetime:
+    """Normalise an aware datetime to UTC; reject naive datetimes."""
+    if dt.tzinfo is None:
+        raise ValueError("Datetime must be timezone-aware (include UTC offset or Z).")
+    return dt.astimezone(timezone.utc)
 
 
-class CreateEventRequest(BaseModel):
+# ---------------------------------------------------------------------------
+# EventCreate
+# ---------------------------------------------------------------------------
+
+class EventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=4000)
-    start_at: datetime
-    end_at: datetime
+    notes: Optional[str] = Field(default=None, max_length=10_000)
+    start_datetime: datetime
+    end_datetime: datetime
+    location: Optional[str] = Field(default=None, max_length=500)
     all_day: bool = False
-    status: EventStatusLiteral = "confirmed"
-    location: str | None = Field(default=None, max_length=500)
+    status: EventStatus = EventStatus.confirmed
+    participants: List[str] = Field(default_factory=list, max_length=100)
+    reminder_minutes_before: Optional[int] = Field(default=None, ge=0, le=40_320)
+
+    @field_validator("start_datetime", "end_datetime", mode="after")
+    @classmethod
+    def normalise_to_utc(cls, v: datetime) -> datetime:
+        return _ensure_utc(v)
 
     @model_validator(mode="after")
-    def end_after_start(self) -> "CreateEventRequest":
-        if self.end_at <= self.start_at:
-            raise ValueError("end_at must be after start_at")
+    def end_after_start(self) -> "EventCreate":
+        if not self.all_day and self.end_datetime <= self.start_datetime:
+            raise ValueError("end_datetime must be after start_datetime.")
         return self
 
+    model_config = {"use_enum_values": True}
 
-class UpdateEventRequest(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=4000)
-    start_at: datetime | None = None
-    end_at: datetime | None = None
-    all_day: bool | None = None
-    status: EventStatusLiteral | None = None
-    location: str | None = Field(default=None, max_length=500)
+
+# ---------------------------------------------------------------------------
+# EventUpdate
+# ---------------------------------------------------------------------------
+
+class EventUpdate(BaseModel):
+    """All fields optional — only provided fields are applied."""
+
+    title: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    notes: Optional[str] = Field(default=None, max_length=10_000)
+    start_datetime: Optional[datetime] = None
+    end_datetime: Optional[datetime] = None
+    location: Optional[str] = Field(default=None, max_length=500)
+    all_day: Optional[bool] = None
+    status: Optional[EventStatus] = None
+    participants: Optional[List[str]] = Field(default=None, max_length=100)
+    reminder_minutes_before: Optional[int] = Field(default=None, ge=0, le=40_320)
+
+    @field_validator("start_datetime", "end_datetime", mode="after")
+    @classmethod
+    def normalise_to_utc(cls, v: Optional[datetime]) -> Optional[datetime]:
+        if v is None:
+            return v
+        return _ensure_utc(v)
 
     @model_validator(mode="after")
-    def end_after_start(self) -> "UpdateEventRequest":
-        if self.start_at and self.end_at and self.end_at <= self.start_at:
-            raise ValueError("end_at must be after start_at")
+    def end_after_start(self) -> "EventUpdate":
+        if (
+            self.start_datetime is not None
+            and self.end_datetime is not None
+            and self.end_datetime <= self.start_datetime
+        ):
+            raise ValueError("end_datetime must be after start_datetime.")
         return self
 
+    model_config = {"use_enum_values": True}
+
+
+# ---------------------------------------------------------------------------
+# EventResponse
+# ---------------------------------------------------------------------------
 
 class EventResponse(BaseModel):
     id: uuid.UUID
     user_id: str
     title: str
-    description: str | None
-    start_at: datetime
-    end_at: datetime
+    notes: Optional[str]
+    start_datetime: datetime
+    end_datetime: datetime
+    location: Optional[str]
     all_day: bool
-    status: str
-    location: str | None
+    status: EventStatus
+    participants: List[str]
+    reminder_minutes_before: Optional[int]
     created_at: datetime
     updated_at: datetime
 
-    model_config = {"from_attributes": True}
+    model_config = {"from_attributes": True, "use_enum_values": True}
 
+
+# ---------------------------------------------------------------------------
+# AI parse schemas (used by POST /ai/parse-event)
+# ---------------------------------------------------------------------------
 
 class ParseEventRequest(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
-    timezone: str = "UTC"
+    timezone: str = Field(default="UTC", max_length=64)
 
 
 class ParsedEventResponse(BaseModel):
     title: str
-    description: str | None = None
-    start_at: datetime
-    end_at: datetime
+    notes: Optional[str] = None
+    start_datetime: datetime
+    end_datetime: datetime
     all_day: bool = False
-    location: str | None = None
-    duration_minutes: int | None = None
+    location: Optional[str] = None
+    participants: List[str] = Field(default_factory=list)
+    duration_minutes: Optional[int] = None
     confidence: float = Field(ge=0.0, le=1.0)

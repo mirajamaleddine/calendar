@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # CORS
     allowed_origins: str = "http://localhost:5173"
 
+    # Dev
+    dev_bypass_auth: bool = False  # set DEV_BYPASS_AUTH=true to skip JWT in local dev
+
     # Misc
     log_level: str = "info"
 

@@ -1,3 +1,4 @@
+import { UserButton } from "@clerk/clerk-react";
 import { CalendarDays, LayoutDashboard, Settings, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -86,12 +87,24 @@ function TopBar() {
           })}
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <Button variant="outline" size="sm" className="gap-2">
           <Sparkles className="size-3.5" />
           AI Parse
         </Button>
         <Button size="sm">+ New Event</Button>
+
+        <Separator orientation="vertical" className="h-6" />
+
+        {/* Clerk UserButton — avatar + profile/sign-out popup */}
+        <UserButton
+          afterSignOutUrl="/"
+          appearance={{
+            elements: {
+              avatarBox: "size-8 rounded-full ring-1 ring-border transition-opacity hover:opacity-80",
+            },
+          }}
+        />
       </div>
     </div>
   );

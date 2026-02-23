@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
-import { CalendarDays, Sparkles, Zap } from "lucide-react";
+import { useAuth, useClerk } from "@clerk/clerk-react";
+import { CalendarDays, Sparkles, Zap, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -26,6 +27,19 @@ const FEATURES = [
 
 export default function LandingPage() {
   const navigate = useNavigate();
+  const { isSignedIn, isLoaded } = useAuth();
+  const { openSignIn } = useClerk();
+
+  function handleGetStarted() {
+    if (isSignedIn) {
+      navigate("/app");
+    } else {
+      openSignIn({
+        afterSignInUrl: "/app",
+        afterSignUpUrl: "/app",
+      });
+    }
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -36,9 +50,25 @@ export default function LandingPage() {
             <CalendarDays className="size-5 text-primary" />
             <span className="font-semibold tracking-tight">Chronos</span>
           </div>
-          <Button size="sm" onClick={() => navigate("/app")}>
-            Open App
-          </Button>
+
+          <div className="flex items-center gap-2">
+            {isLoaded && (
+              isSignedIn ? (
+                <Button size="sm" onClick={() => navigate("/app")} className="gap-1.5">
+                  Open App
+                  <ArrowRight className="size-3.5" />
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => openSignIn({ afterSignInUrl: "/app", afterSignUpUrl: "/app" })}
+                >
+                  Sign in
+                </Button>
+              )
+            )}
+          </div>
         </div>
       </header>
 
@@ -62,8 +92,14 @@ export default function LandingPage() {
         </p>
 
         <div className="flex flex-col gap-3 sm:flex-row">
-          <Button size="lg" onClick={() => navigate("/app")}>
-            Get Started
+          <Button
+            size="lg"
+            onClick={handleGetStarted}
+            disabled={!isLoaded}
+            className="gap-2 transition-all duration-200"
+          >
+            <Sparkles className="size-4" />
+            {isSignedIn ? "Go to App" : "Get Started"}
           </Button>
           <Button size="lg" variant="outline">
             View Demo
